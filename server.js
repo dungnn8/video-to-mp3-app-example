@@ -1,3 +1,4 @@
+require('dotenv').config();
 const express = require('express');
 const multer = require('multer');
 const ffmpeg = require('ffmpeg-static');
@@ -6,9 +7,11 @@ const axios = require('axios');
 const path = require('path');
 const fs = require('fs');
 const FormData = require('form-data');
+const { GoogleGenerativeAI } = require("@google/generative-ai");
 
 const app = express();
-const port = 3001;
+const port = 3002;
+const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 
 // Configure multer for file uploads
 const upload = multer({ dest: 'uploads/' });
@@ -57,26 +60,53 @@ app.post('/upload', upload.single('video'), async (req, res) => {
                 const form = new FormData();
                 form.append('reqtype', 'fileupload');
                 form.append('fileToUpload', fs.createReadStream(audioPath));
+                const audioBuffer = fs.readFileSync(audioPath);
+                const base64Audio = audioBuffer.toString('base64');
+                const base64AudioFormat = `data:/mp3;base64,${base64Audio}`;
 
-                const catboxResponse = await axios.post('https://catbox.moe/user/api.php', form, {
-                    headers: form.getHeaders()
+                const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+                const result = await model.generateContent([
+                  {
+                    text: "Automatically detect the language and transcribe the entire audio content from the base64-encoded input into plain text. Return only the raw transcription text, without any timestamps, speaker labels, explanations, or additional formatting.",
+                  },
+                  {
+                    inlineData: {
+                      mimeType: "audio/mp3",
+                      data: base64Audio,
+                    },
+                  },
+                ]);
+                const transcription = result.response.text();
+
+                res.json({
+                    success: true,
+                    audioFile: `${req.file.filename}.mp3`,
+                    catboxLink: "",
+                    transcription,
+                    base64: base64AudioFormat
                 });
 
-                if (catboxResponse.data.startsWith('https://files.catbox.moe/')) {
-                    res.json({
-                        success: true,
-                        audioFile: `${req.file.filename}.mp3`,
-                        catboxLink: catboxResponse.data
-                    });
-                } else {
-                    // Clean up audio file if Catbox upload fails
-                    fs.unlinkSync(audioPath);
-                    uploadedFiles.delete(audioPath);
-                    res.json({
-                        success: false,
-                        message: 'Catbox upload failed: ' + catboxResponse.data
-                    });
-                }
+                // const catboxResponse = await axios.post('https://catbox.moe/user/api.php', form, {
+                //     headers: form.getHeaders()
+                // });
+
+                // if (catboxResponse.data.startsWith('https://files.catbox.moe/')) {
+                //     console.log('catboxResponse.data', catboxResponse.data);
+                    
+                //     res.json({
+                //         success: true,
+                //         audioFile: `${req.file.filename}.mp3`,
+                //         catboxLink: catboxResponse.data
+                //     });
+                // } else {
+                //     // Clean up audio file if Catbox upload fails
+                //     fs.unlinkSync(audioPath);
+                //     uploadedFiles.delete(audioPath);
+                //     res.json({
+                //         success: false,
+                //         message: 'Catbox upload failed: ' + catboxResponse.data
+                //     });
+                // }
             } catch (catboxError) {
                 // Clean up audio file if Catbox upload fails
                 fs.unlinkSync(audioPath);

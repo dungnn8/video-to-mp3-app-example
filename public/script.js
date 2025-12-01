@@ -36,6 +36,10 @@ document.getElementById('uploadBtn').addEventListener('click', async () => {
         shareLink.textContent = '';
 
         if (data.success) {
+            document.getElementById("transcriptionTitle").classList.remove("hidden");
+            document.getElementById("transcriptionText").classList.remove("hidden");
+            document.getElementById("transcriptionText").textContent = data.transcription || "No transcription available.";
+
             messageP.textContent = 'Audio extracted successfully!';
             audioPlayer.src = `/uploads/${data.audioFile}`;
             downloadLink.href = `/uploads/${data.audioFile}`;
